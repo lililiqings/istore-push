@@ -1,16 +1,6 @@
 # 更新日志
 
-## 客户端 1.0.0 — 2026-12-03
-
-应用改名为 **istore推送**，按应用市场要求重做首屏。
-
-- 应用名 `istore推送`，包名 `io.github.lililiqings.istorepush`（对应 AGC 需同包名）
-- 全新分层图标（前景 + 背景 1024×1024）与启动图标
-- 首屏只保留两件事：**推送地址** + **调用口令**；设备别名自动取机型名
-- 地址与口令存进本机 preferences，下次打开自动带出并重新注册
-- 去掉手填 Token、复制 Token 等调试入口，改为「已连接 / 未连接」状态
-- 地址自动补 `http://`、去末尾斜杠，口令去首尾空格
-- 补充 `PRIVACY.md`：只申请网络与通知权限，不接入统计/广告 SDK
+> 客户端（鸿蒙 App）的更新日志见独立仓库 [istore-push-app](https://github.com/lililiqings/istore-push-app/blob/main/CHANGELOG.md)。
 
 ## 1.0.7 — 2026-12-03
 
