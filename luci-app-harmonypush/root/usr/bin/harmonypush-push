@@ -1,0 +1,83 @@
+#!/bin/sh
+# ============================================================
+# 在软路由上调用「鸿蒙推送服务」的小工具
+#
+# 用法：
+#   harmonypush-push "标题" "内容"
+#   harmonypush-push "硬盘告警" "usb6-1 温度 52℃"
+#   harmonypush-push "标题" "内容" DEVICE_REMINDER      # 第三个参数可指定消息分类
+#   harmonypush-push --call 13800138000 "张三"           # 走来电推送 /api/event/call
+#
+# 端口与调用口令（X-Api-Key）自动从 /etc/config/harmonypush 读取，
+# 以后在 LuCI「服务 → 鸿蒙推送服务」里改就行，不用回来改脚本。
+# 依赖：curl（iStoreOS 自带 /usr/sbin/curl）
+# ============================================================
+
+CFG=harmonypush
+
+# 先问 uci，拿不到就直接抠配置文件（uci 命令缺失或配置未提交时兜底）
+get_opt() {
+	local v
+	v=$(uci -q get "$CFG.main.$1" 2>/dev/null)
+	if [ -z "$v" ]; then
+		v=$(sed -n "s/^[[:space:]]*option[[:space:]]*$1[[:space:]]*'\{0,1\}\([^']*\)'\{0,1\}[[:space:]]*$/\1/p" "/etc/config/$CFG" 2>/dev/null | head -n 1)
+	fi
+	printf '%s' "$v"
+}
+
+PORT=$(get_opt port)
+[ -n "$PORT" ] || PORT=8090
+API_KEY=$(get_opt api_key)
+
+API_BASE="http://127.0.0.1:$PORT"
+
+# 统一带口令的头（口令为空则不带，此时服务端不校验）
+if [ -n "$API_KEY" ]; then
+	AUTH="X-Api-Key: $API_KEY"
+else
+	AUTH="X-Api-Key:"
+fi
+
+# ---- 来电模式：push.sh --call <号码> [备注] ----
+if [ "$1" = "--call" ]; then
+	NUMBER="$2"
+	NAME="${3:-}"
+	if [ -z "$NUMBER" ]; then
+		echo "用法：harmonypush-push --call <号码> [备注]" >&2
+		exit 1
+	fi
+	curl -s -X POST "$API_BASE/api/event/call" \
+		-H "Content-Type: application/json" \
+		-H "$AUTH" \
+		-d "$(printf '{"number":"%s","name":"%s"}' "$NUMBER" "$NAME")"
+	echo
+	exit 0
+fi
+
+TITLE="${1:-鸿蒙通知}"
+BODY="${2:-}"
+CATEGORY="${3:-}"
+
+if [ -z "$BODY" ]; then
+	echo "用法：harmonypush-push \"标题\" \"内容\" [消息分类]" >&2
+	exit 1
+fi
+
+# 用 printf 拼 JSON，避免中文引号把 JSON 弄坏
+PAYLOAD=$(printf '{"title":"%s","body":"%s"}' "$TITLE" "$BODY")
+if [ -n "$CATEGORY" ]; then
+	PAYLOAD=$(printf '{"title":"%s","body":"%s","category":"%s"}' "$TITLE" "$BODY" "$CATEGORY")
+fi
+
+if [ -n "$API_KEY" ]; then
+	curl -s -X POST "$API_BASE/api/push" \
+		-H "Content-Type: application/json" \
+		-H "$AUTH" \
+		-d "$PAYLOAD"
+else
+	# 口令留空时服务端不校验，不带这个头也能发
+	curl -s -X POST "$API_BASE/api/push" \
+		-H "Content-Type: application/json" \
+		-d "$PAYLOAD"
+fi
+echo
