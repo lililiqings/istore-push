@@ -7,12 +7,6 @@ bin/
 obj/
 publish/
 
-# DevEco / 鸿蒙
-.hvigor/
-build/
-oh_modules/
-local.properties
-
 # 运行时数据（含私钥与 Token，绝不入库）
 data/
 *.pem
@@ -22,6 +16,7 @@ private.json
 
 # 打包产物
 *.ipk
+dist/
 __pycache__/
 
 # 图标源文件（生成的中间文件）
