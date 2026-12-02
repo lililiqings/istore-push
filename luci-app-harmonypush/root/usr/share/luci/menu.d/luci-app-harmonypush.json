@@ -1,0 +1,20 @@
+{
+	"admin/services/harmonypush": {
+		"title": "鸿蒙推送服务",
+		"order": 59,
+		"action": {
+			"type": "firstchild"
+		},
+		"depends": {
+			"acl": [ "luci-app-harmonypush" ]
+		}
+	},
+	"admin/services/harmonypush/config": {
+		"title": "配置",
+		"order": 10,
+		"action": {
+			"type": "view",
+			"path": "harmonypush/main"
+		}
+	}
+}

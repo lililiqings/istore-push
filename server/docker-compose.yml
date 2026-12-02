@@ -1,0 +1,31 @@
+version: "3.8"
+
+# 可选：不用 LuCI 插件、手工起容器时用本文件
+# 鉴权走服务账号 PS256 JWT，需要 AGC 下载的 private.json 里的
+# key_id / sub_account，以及对应私钥 PEM（挂进 /data）
+services:
+  harmonypush:
+    build: .
+    image: harmonypush:2.1
+    container_name: harmonypush
+    restart: unless-stopped
+    ports:
+      - "8090:8090"
+    volumes:
+      - ./data:/data
+    environment:
+      # ↓↓↓ 改成你自己的 AGC 项目参数 ↓↓↓
+      - HuaweiPush__ProjectId=你的project_id
+      - HuaweiPush__ServiceAccountKeyId=你的key_id
+      - HuaweiPush__SubAccount=你的sub_account
+      - HuaweiPush__ServiceAccountKeyPath=/data/service-account-private.pem
+      # 调用口令（X-Api-Key）：脚本/Asterisk 用，与网页登录密码不是一回事
+      - HuaweiPush__ApiKey=改成你自己的随机口令
+      # 网页登录（Basic）：两项都留空则不校验，局域网直接打开
+      - HuaweiPush__WebUser=
+      - HuaweiPush__WebPassword=
+      # 消息分类：MARKETING 免申请但每日 2~5 条；申请权益后可用 DEVICE_REMINDER
+      - HuaweiPush__DefaultCategory=DEVICE_REMINDER
+      - HuaweiPush__UseTestMessage=true
+      - HuaweiPush__DeviceStorePath=/data/devices.json
+      - TZ=Asia/Shanghai

@@ -1,0 +1,94 @@
+#!/bin/sh
+# ============================================================
+#  鸿蒙推送服务 容器启动器（由 /etc/init.d/harmonypush 通过 procd 调用）
+#  作用：读 /etc/config/harmonypush → 按 UCI 里的端口/账号/口令重建容器
+#  说明：容器前台运行，交给 procd 托管并自动拉起；--rm 保证改名/改端口时不残留
+# ============================================================
+
+. /lib/functions.sh
+
+config_load harmonypush
+
+config_get_bool enabled main enabled 1
+[ "$enabled" = "1" ] || { logger -t harmonypush "未启用，不启动容器"; exit 0; }
+
+config_get port       main port         8090
+config_get web_user   main web_user     ''
+config_get web_password main web_password ''
+config_get api_key    main api_key      ''
+config_get category   main category     'DEVICE_REMINDER'
+config_get_bool test_message main test_message 1
+config_get image      main image        'harmonypush:2.1'
+config_get datadir    main datadir      '/etc/harmonypush/configs'
+config_get project_id main project_id   ''
+config_get key_id     main key_id       ''
+config_get sub_account main sub_account ''
+
+# 端口兜底校验，避免把非法值塞进 docker -p
+case "$port" in
+	''|*[!0-9]*) port=8090 ;;
+esac
+
+[ -n "$datadir" ] || datadir='/etc/harmonypush/configs'
+mkdir -p "$datadir"
+
+# 兜底：自定义数据目录是空的（比如新指到一个空文件夹），从标准目录把密钥/设备表种过去，
+# 否则容器起得来但会 configured=false、deviceCount=0
+if [ "$datadir" != "/etc/harmonypush/configs" ] && [ ! -f "$datadir/service-account-private.pem" ]; then
+	for f in service-account-private.pem devices.json; do
+		if [ -f "/etc/harmonypush/configs/$f" ] && [ ! -f "$datadir/$f" ]; then
+			cp -f "/etc/harmonypush/configs/$f" "$datadir/$f"
+			logger -t harmonypush "数据目录为空，已从 /etc/harmonypush/configs 补 $f"
+		fi
+	done
+	chmod 600 "$datadir/service-account-private.pem" 2>/dev/null
+fi
+
+# 镜像构建上下文：优先新目录，兼容旧目录
+BUILD_CTX=/mnt/usb6-1/apps/harmonypush
+[ -f "$BUILD_CTX/Dockerfile" ] || BUILD_CTX=/mnt/usb6-1/apps/huawei-push
+
+# 镜像获取顺序：本地已有 → 直接从仓库拉取 → 本地有构建上下文则就地构建
+if ! /usr/bin/docker image inspect "$image" >/dev/null 2>&1; then
+	logger -t harmonypush "镜像 $image 不存在，尝试从镜像仓库拉取"
+	/usr/bin/docker pull "$image" >/dev/null 2>&1
+fi
+
+if ! /usr/bin/docker image inspect "$image" >/dev/null 2>&1 && [ -f "$BUILD_CTX/Dockerfile" ]; then
+	logger -t harmonypush "拉取失败，尝试用 $BUILD_CTX 就地构建"
+	/usr/bin/docker build -t "$image" "$BUILD_CTX" >/dev/null 2>&1
+fi
+
+if ! /usr/bin/docker image inspect "$image" >/dev/null 2>&1; then
+	logger -t harmonypush "镜像 $image 不可用（拉取/构建均失败），放弃启动"
+	exit 1
+fi
+
+if [ "$test_message" = "1" ]; then
+	use_test=true
+else
+	use_test=false
+fi
+
+# 清掉历史容器（含早期手工 docker run 留下的 homepush / huawei-push 容器），保证配置生效
+/usr/bin/docker rm -f harmonypush >/dev/null 2>&1
+/usr/bin/docker rm -f homepush >/dev/null 2>&1
+/usr/bin/docker rm -f huawei-push >/dev/null 2>&1
+
+logger -t harmonypush "启动容器：端口 $port，镜像 $image，网页账号 ${web_user:-未设置}"
+
+exec /usr/bin/docker run --rm --name harmonypush \
+	-p "$port":8090 \
+	-v "$datadir":/data \
+	-e TZ=Asia/Shanghai \
+	-e HuaweiPush__ProjectId="$project_id" \
+	-e HuaweiPush__ServiceAccountKeyId="$key_id" \
+	-e HuaweiPush__SubAccount="$sub_account" \
+	-e HuaweiPush__ServiceAccountKeyPath=/data/service-account-private.pem \
+	-e HuaweiPush__ApiKey="$api_key" \
+	-e HuaweiPush__DeviceStorePath=/data/devices.json \
+	-e HuaweiPush__DefaultCategory="$category" \
+	-e HuaweiPush__UseTestMessage="$use_test" \
+	-e HuaweiPush__WebUser="$web_user" \
+	-e HuaweiPush__WebPassword="$web_password" \
+	"$image"

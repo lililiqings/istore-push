@@ -1,0 +1,24 @@
+{
+	"luci-app-harmonypush": {
+		"description": "Grant access to the HarmonyOS push service configuration",
+		"read": {
+			"file": {
+				"/usr/bin/docker": [ "exec" ],
+				"/etc/init.d/harmonypush": [ "exec" ],
+				"/usr/libexec/harmonypush-run": [ "exec" ]
+			},
+			"ubus": {
+				"service": [ "list" ]
+			},
+			"uci": [ "harmonypush" ]
+		},
+		"write": {
+			"file": {
+				"/usr/bin/docker": [ "exec" ],
+				"/etc/init.d/harmonypush": [ "exec" ],
+				"/usr/libexec/harmonypush-run": [ "exec" ]
+			},
+			"uci": [ "harmonypush" ]
+		}
+	}
+}
